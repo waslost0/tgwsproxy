@@ -405,7 +405,7 @@ Deep links не зарегистрированы: приложение не об
               ├─ stats ticker каждые 5 с → StateFlow + notification (только при изменениях)
               └─ START_STICKY: при рестарте процесса параметры из DataStore
 
-Stop: ACTION_STOP → engine.stop() → 'stopped' → engine.destroy() → stopForeground → stopSelf
+Stop: ACTION_STOP → engine.stop() → 'stopped' → engine.destroy() → stopForeground → stopSelf; из уведомления — Process.killProcess
 Restart: ACTION_RESTART → stop ≤5 с → start с текущим конфигом
 Boot: BootReceiver → если autoStart → startForegroundService(ACTION_START)
 Tile: TileService.onClick → Running ? STOP : START
@@ -490,6 +490,7 @@ R8: специальных keep-правил для ядра нет — нати
 - Заголовок: «Прокси работает» / «Остановлен».
 - Текст: `↑ 1.2 MB · ↓ 8.4 MB · 3 соединения` (обновление не чаще раза в 10 с и только при изменении).
 - Действия: `Open Telegram`, `Stop`; tap → `/connection`. `Restart` доступен из UI и тайла.
+- `Stop` в уведомлении останавливает прокси и завершает процесс приложения вместе с UI; `Stop` в UI и тайле оставляет приложение открытым.
 - На Android 13+ разрешение `POST_NOTIFICATIONS` запрашивается на первом старте; если отказано — сервис работает, в UI баннер «Уведомление скрыто».
 - На Android 14+ `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`; subtype property обязателен.
 - На Android 15+ не полагаться на автозапуск FGS с boot на всех OEM: тестировать; при запрете — лог и уведомление «Автозапуск заблокирован системой».
@@ -1101,7 +1102,7 @@ Android 0.2.1 опубликован; iOS собирается локально 
 ### 21.1. Android: что уже работает
 
 - Чистое Dart-ядро `packages/tg_proxy_core`: MTProto handshake, AES-CTR, splitter, raw WS, CF proxy/worker, TCP fallback, FakeTLS, Bot API, relay bridge. 60 тестов.
-- Kotlin FGS + headless `FlutterEngine` + `ProxyBridge`; DataStore, Android Keystore, уведомление, wakelock, QS tile, boot.
+- Kotlin FGS + headless `FlutterEngine` + `ProxyBridge`; DataStore, Android Keystore, уведомление, QS tile, boot.
 - Flutter UI: Connection, Settings, Workers, Logs (Talker), Info; секрет показывается/копируется/перегенерируется; DC→IP, Bot API, proxy protocol, import/export, диагностика.
 - Network-change restart, stall detector, auto-port, update check через публичный GitHub API; APK скачивается в браузере.
 - Проверено на Android 16: старт/стоп, фон, переживание отсоединения UI.

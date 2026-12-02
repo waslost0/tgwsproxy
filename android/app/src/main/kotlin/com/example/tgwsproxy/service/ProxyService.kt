@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -62,8 +63,7 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopProxy()
-                stopSelf()
+                stopProxy(intent.getBooleanExtra(EXTRA_KILL_PROCESS, false))
                 return START_NOT_STICKY
             }
 
@@ -80,7 +80,7 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
         networkWatcher.stop()
         restartJob?.cancel()
         probeJob?.cancel()
-        stopProxy()
+        host?.destroy()
         scope.cancel()
         super.onDestroy()
     }
@@ -137,13 +137,14 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
         }
     }
 
-    private fun stopProxy() {
+    private fun stopProxy(kill: Boolean = false) {
         restartJob?.cancel()
         val current = host
         ProxyStateRepository.setStopped()
         scope.launch {
             current?.stop()
             stopForegroundCompat()
+            if (kill) Process.killProcess(Process.myPid()) else stopSelf()
         }
     }
 
@@ -260,7 +261,9 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
         val stopIntent = PendingIntent.getService(
             this,
             1,
-            Intent(this, ProxyService::class.java).setAction(ACTION_STOP),
+            Intent(this, ProxyService::class.java)
+                .setAction(ACTION_STOP)
+                .putExtra(EXTRA_KILL_PROCESS, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -322,5 +325,6 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
         const val ACTION_RESTART = "com.example.tgwsproxy.action.RESTART"
         private const val CHANNEL_ID = "tg_ws_proxy_service"
         private const val NOTIFICATION_ID = 1443
+        private const val EXTRA_KILL_PROCESS = "com.example.tgwsproxy.extra.KILL_PROCESS"
     }
 }

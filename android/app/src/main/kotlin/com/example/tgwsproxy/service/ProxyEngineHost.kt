@@ -155,6 +155,15 @@ class ProxyEngineHost(
         engine = null
     }
 
+    /** Synchronous teardown for [android.app.Service.onDestroy] when stop() could not run. */
+    fun destroy() {
+        running = false
+        channel?.setMethodCallHandler(null)
+        channel = null
+        engine?.destroy()
+        engine = null
+    }
+
     suspend fun getStats(): Map<*, *> = withContext(Dispatchers.Main) {
         val current = channel ?: return@withContext emptyMap<Any, Any>()
         invoke(current, "getStats") as? Map<*, *> ?: emptyMap<Any, Any>()

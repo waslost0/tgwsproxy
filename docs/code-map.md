@@ -131,7 +131,7 @@
 
 | Файл | Ответственность |
 |---|---|
-| `android/app/src/main/AndroidManifest.xml` | Разрешения (INTERNET, network state, WAKE_LOCK, FGS specialUse, notifications, boot, install packages), `MainActivity singleTask`, `ProxyService` (specialUse, stopWithTask=false), `ProxyTileService`, `BootReceiver`, queries Telegram. |
+| `android/app/src/main/AndroidManifest.xml` | Разрешения (INTERNET, network state, FGS specialUse, notifications, boot, install packages), `MainActivity singleTask`, `ProxyService` (specialUse, stopWithTask=false), `ProxyTileService`, `BootReceiver`, queries Telegram. |
 | `android/app/build.gradle.kts` | `applicationId com.example.tgwsproxy`, SDK 29/36/37, Java 17, release под debug-ключом (временно), `useLegacyPackaging=false` для 16 KB. |
 | `android/build.gradle.kts`, `settings.gradle.kts` | Gradle-плагины и модули. |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | Host Flutter UI; регистрирует `ProxyBridge` и освобождает его при уничтожении Activity. |
