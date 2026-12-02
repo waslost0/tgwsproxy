@@ -76,6 +76,67 @@ void main() {
       addTearDown(pool.dispose);
       expect(await pool.acquire(2, media: false), isNull);
     });
+
+    test('warmup fills only non-media pools', () async {
+      var created = 0;
+      final pool = WsPool(
+        config: const ProxyConfig(
+          poolSize: 1,
+          dcRedirects: {2: '149.154.167.220'},
+        ),
+        stats: ProxyStats(),
+        connector: ({
+          required host,
+          required domain,
+          required secure,
+          required path,
+          sni,
+          required timeout,
+        }) async {
+          created++;
+          return _FakeTransport();
+        },
+      );
+      addTearDown(pool.dispose);
+
+      await pool.warmup();
+      await _waitUntil(() => created >= 1);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(created, 1);
+    });
+
+    test('reaper closes sockets idle past reuseMaxAge', () async {
+      var now = DateTime(2026);
+      final transports = <_FakeTransport>[];
+      final pool = WsPool(
+        config: const ProxyConfig(
+          poolSize: 1,
+          dcRedirects: {2: '149.154.167.220'},
+        ),
+        stats: ProxyStats(),
+        now: () => now,
+        reaperInterval: const Duration(milliseconds: 5),
+        connector: ({
+          required host,
+          required domain,
+          required secure,
+          required path,
+          sni,
+          required timeout,
+        }) async {
+          final transport = _FakeTransport();
+          transports.add(transport);
+          return transport;
+        },
+      );
+      addTearDown(pool.dispose);
+
+      await pool.warmup();
+      await _waitUntil(() => transports.length == 1);
+
+      now = now.add(const Duration(seconds: 121));
+      await _waitUntil(() => transports.single.isClosed);
+    });
   });
 
   group('CfWorkerPool', () {

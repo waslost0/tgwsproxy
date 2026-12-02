@@ -95,7 +95,7 @@
 | `src/transport/proxy_transport.dart` | Интерфейс `ProxyTransport` (send/receive/close/isClosed) и `TcpTransport` поверх `Socket` с TCP_NODELAY. |
 | `src/transport/raw_websocket.dart` | Собственный WebSocket-клиент поверх TCP/`SecureSocket`: HTTP Upgrade, `Sec-WebSocket-Protocol: binary`, маскирование клиентских кадров, fragmentation, ping/pong, close, лимит 16 МБ, flush для backpressure. Не использует `dart:io WebSocket`. |
 | `src/transport/cf_domains.dart` | Встроенный обфусцированный список 20 CF-доменов, декодирование, нормализация/дедуп, `CfDomainBalancer` (активный домен на DC), `CfDomainManager` (refresh раз в час, минимум 3 валидных). |
-| `src/transport/ws_pool.dart` | Пул прямых Telegram WS: ключ `(dc, media, test)`, reuse 120 с, warmup, refill с backoff, `defaultWsConnector` (выбирает `wsDomains`, `/apiws` или `/apiws_test`). |
+| `src/transport/ws_pool.dart` | Пул прямых Telegram WS: ключ `(dc, media, test)`, reuse 120 с, warmup (только non-media), refill с backoff, reaper закрывает простаивающие сокеты, `defaultWsConnector` (выбирает `wsDomains`, `/apiws` или `/apiws_test`). |
 | `src/transport/cf_worker_pool.dart` | Пул CF Worker: `/apiws?dst=...&dc=...`, reuse 100 с, лимит 1 на DC, cooldown 429. |
 | `src/transport/tcp_fallback.dart` | Прямой TCP к DC:443 с экспоненциальным backoff 30 с…1 ч и защитой от параллельных попыток. |
 | `src/transport/transport_router.dart` | `ConnectedTransport` и порядок маршрутов: direct WS → CF worker → CF proxy → TCP; обновляет stats.ws/cf/tcpFallback; warmup/dispose. |

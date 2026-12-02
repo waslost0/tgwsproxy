@@ -158,7 +158,7 @@ Android- и iOS-приложение на Flutter: локальный MTProto-п
 | Слой | Отвечает | Не отвечает |
 |---|---|---|
 | Flutter UI | отображение, ввод, валидация форм, темы, локализация, update-check UI | запуск/остановка сервиса, хранение секрета, работа в фоне |
-| Kotlin service | lifecycle, FGS, notification, wake lock, DataStore, Keystore, boot/tile, watchdog, stats-агрегация | бизнес-логика MTProto/WS |
+| Kotlin service | lifecycle, FGS, notification, DataStore, Keystore, boot/tile, watchdog, stats-агрегация | бизнес-логика MTProto/WS |
 | Dart core | MTProto obfuscation, AES-CTR, WS/TLS, пулы, CF-балансер, FakeTLS, Bot API relay, статистика | Android UI, разрешения, хранение настроек |
 
 ---
@@ -402,7 +402,7 @@ Deep links не зарегистрированы: приложение не об
               ├─ wait 'ready' ≤30 с, затем engine.start(configJson)
               │    ├─ Dart bind OK → 'started' → Running
               │    └─ 'error'      → Error(code, detail)
-              ├─ stats ticker каждые 2 с → StateFlow + notification
+              ├─ stats ticker каждые 5 с → StateFlow + notification (только при изменениях)
               └─ START_STICKY: при рестарте процесса параметры из DataStore
 
 Stop: ACTION_STOP → engine.stop() → 'stopped' → engine.destroy() → stopForeground → stopSelf
@@ -415,7 +415,7 @@ Tile: TileService.onClick → Running ? STOP : START
 
 - `startForeground` вызывается до создания engine, иначе Android 12+ бросит исключение.
 - `stopWithTask=false`: свайп приложения не убивает прокси.
-- Wakelock `PARTIAL_WAKE_LOCK` берётся при старте сервиса и отпускается при остановке; ограниченного по времени продления нет.
+- Wakelock не берётся: прокси работает в foreground service, а постоянный `PARTIAL_WAKE_LOCK` не давал CPU засыпать. Уведомление обновляется только при изменении текста (stats приходят раз в 5 с и только при изменении счётчиков).
 - Порт по умолчанию 1443; если занят, сервис подбирает свободный (`autoPortPicked`) и сохраняет его.
 - Headless engine не вызывает `runApp`, не регистрирует плагины и не зависит от Activity; UI engine живёт отдельно. Оба — в одном процессе, состояние только через Kotlin `StateFlow`.
 - Watchdog: если 15 с нет `stats`/`ping`, engine перезапускается (не более 3 раз за 10 минут).
@@ -429,7 +429,6 @@ Permissions:
 ```xml
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-<uses-permission android:name="android.permission.WAKE_LOCK"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -489,7 +488,7 @@ R8: специальных keep-правил для ядра нет — нати
 
 - Канал `proxy_service`, `IMPORTANCE_LOW`, без звука.
 - Заголовок: «Прокси работает» / «Остановлен».
-- Текст: `↑ 1.2 MB · ↓ 8.4 MB · 3 соединения` (обновление 2 с; при старте — 500 мс).
+- Текст: `↑ 1.2 MB · ↓ 8.4 MB · 3 соединения` (обновление не чаще раза в 10 с и только при изменении).
 - Действия: `Open Telegram`, `Stop`; tap → `/connection`. `Restart` доступен из UI и тайла.
 - На Android 13+ разрешение `POST_NOTIFICATIONS` запрашивается на первом старте; если отказано — сервис работает, в UI баннер «Уведомление скрыто».
 - На Android 14+ `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`; subtype property обязателен.
@@ -627,7 +626,7 @@ auto_port_picked, no_secure_auto
 {"type":"stats","stats":{"total":10,"active":2,"lastHour":4,"badRecent":0,"ws":8,"cf":7,"h2":0,"tcpFallback":1,"routed":9,"errors":0,"poolHits":5,"poolTotal":6,"cfPoolHits":3,"cfPoolTotal":4,"bytesUp":123456,"bytesDown":987654,"uptimeSec":60}}
 ```
 
-Период: 2 с, только пока есть подписчик. При `paused` Flutter отписывается; сервис продолжает обновлять уведомление. `routed` — соединения, ушедшие через WS/CF/H2 (не TCP fallback).
+Период: 5 с, только при изменении счётчиков и только пока есть подписчик. При `paused` Flutter отписывается; сервис обновляет уведомление только при изменении текста. `routed` — соединения, ушедшие через WS/CF/H2 (не TCP fallback).
 
 ### 10.3. EventChannel `.../logs`
 

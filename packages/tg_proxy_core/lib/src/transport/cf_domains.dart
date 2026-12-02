@@ -171,7 +171,7 @@ class CfDomainManager {
     if (userDomains.isNotEmpty) return;
     if (refreshNow) unawaited(refresh());
     _timer = Timer.periodic(
-      const Duration(hours: 1),
+      const Duration(hours: 6),
       (_) => unawaited(refresh()),
     );
   }

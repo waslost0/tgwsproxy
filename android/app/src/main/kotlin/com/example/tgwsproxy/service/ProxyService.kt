@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -34,16 +33,18 @@ import java.net.ServerSocket
  * Owns the Android side of the proxy lifecycle.
  *
  * The actual proxy runs in a headless FlutterEngine owned by [ProxyEngineHost].
- * This service keeps that engine alive independently of the UI, shows the
- * foreground notification and holds a wake lock while the proxy is running.
+ * This service keeps that engine alive independently of the UI and shows the
+ * foreground notification. No wake lock: a permanently held one prevents the
+ * CPU from sleeping, and the proxy already runs fine without it.
  */
 class ProxyService : Service(), ProxyEngineHost.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val settingsStore by lazy { SettingsStore(this) }
     private val secretStore by lazy { SecretStore(this) }
     private var host: ProxyEngineHost? = null
-    private var wakeLock: PowerManager.WakeLock? = null
     private var lastStats: String = ""
+    private var lastNotifyTitle = ""
+    private var lastNotifyText = ""
     private var runningHost = "127.0.0.1"
     private var runningPort = 1443
     private var restartJob: Job? = null
@@ -55,7 +56,6 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        acquireWakeLock()
         networkWatcher.start()
     }
 
@@ -82,7 +82,6 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
         probeJob?.cancel()
         stopProxy()
         scope.cancel()
-        releaseWakeLock()
         super.onDestroy()
     }
 
@@ -277,6 +276,9 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
     }
 
     private fun updateNotification(title: String, text: String) {
+        if (title == lastNotifyTitle && text == lastNotifyText) return
+        lastNotifyTitle = title
+        lastNotifyText = text
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification(title, text))
     }
@@ -300,19 +302,6 @@ class ProxyService : Service(), ProxyEngineHost.Listener {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-    }
-
-    private fun acquireWakeLock() {
-        val power = getSystemService(PowerManager::class.java)
-        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tgwsproxy:service").apply {
-            setReferenceCounted(false)
-            acquire(60 * 60 * 1000L)
-        }
-    }
-
-    private fun releaseWakeLock() {
-        wakeLock?.takeIf { it.isHeld }?.release()
-        wakeLock = null
     }
 
     private fun formatBytes(value: Long): String {

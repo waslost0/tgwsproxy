@@ -50,8 +50,11 @@ class WsPool {
     required this.stats,
     WsConnector? connector,
     DateTime Function()? now,
+    Duration reaperInterval = const Duration(seconds: 30),
   })  : _connector = connector ?? defaultWsConnector,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now {
+    _reaper = Timer.periodic(reaperInterval, (_) => _sweep());
+  }
 
   static const reuseMaxAge = Duration(seconds: 120);
   static const refillBackoffInitial = Duration(seconds: 1);
@@ -65,6 +68,7 @@ class WsPool {
   final Set<_PoolKey> _refilling = {};
   final Map<_PoolKey, int> _failures = {};
   final Map<_PoolKey, DateTime> _retryAfter = {};
+  Timer? _reaper;
   bool _disposed = false;
 
   /// Takes a live idle socket. A miss returns null immediately: the caller
@@ -100,21 +104,33 @@ class WsPool {
 
   Future<void> warmup() async {
     for (final entry in config.dcRedirects.entries) {
-      for (final media in const [false, true]) {
-        final key = (dc: entry.key, media: media, test: config.forceTestDc);
-        _scheduleRefill(key, entry.value);
-      }
+      final key = (dc: entry.key, media: false, test: config.forceTestDc);
+      _scheduleRefill(key, entry.value);
     }
   }
 
   Future<void> dispose() async {
     _disposed = true;
+    _reaper?.cancel();
     for (final bucket in _idle.values) {
       for (final pooled in bucket) {
         await pooled.transport.close();
       }
     }
     _idle.clear();
+  }
+
+  /// Closes sockets that sat idle past [reuseMaxAge]. Without this they stay
+  /// open forever and keep pinging, because only `acquire` used to drop them.
+  void _sweep() {
+    if (_disposed) return;
+    for (final bucket in _idle.values) {
+      bucket.removeWhere((pooled) {
+        if (!_isStale(pooled)) return false;
+        unawaited(pooled.transport.close());
+        return true;
+      });
+    }
   }
 
   void _scheduleRefill(_PoolKey key, String targetIp) {

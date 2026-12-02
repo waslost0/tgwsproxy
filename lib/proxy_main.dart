@@ -54,6 +54,7 @@ class _EngineHost {
   ProxyEngine? _engine;
   ProxyConfig? _config;
   Timer? _statsTimer;
+  String? _lastStatsJson;
 
   Future<Object?> handle(MethodCall call) async {
     switch (call.method) {
@@ -95,12 +96,15 @@ class _EngineHost {
       final port = await engine.start();
       debugPrint('TGWS proxy engine: listening on $port');
       _engine = engine;
-      _statsTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _statsTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         final current = _engine;
         if (current == null || !current.isRunning) return;
-        unawaited(
-          _channel.invokeMethod<void>('stats', current.statsSnapshot.toJson()),
-        );
+        final json = current.statsSnapshot.toJson();
+        final raw = jsonEncode(json);
+        // Idle proxy sends the same counters forever; skip the channel hop.
+        if (raw == _lastStatsJson) return;
+        _lastStatsJson = raw;
+        unawaited(_channel.invokeMethod<void>('stats', json));
       });
       final result = <String, Object?>{
         'port': port,
@@ -138,6 +142,7 @@ class _EngineHost {
   Future<void> _stop() async {
     _statsTimer?.cancel();
     _statsTimer = null;
+    _lastStatsJson = null;
     _config = null;
     final engine = _engine;
     _engine = null;

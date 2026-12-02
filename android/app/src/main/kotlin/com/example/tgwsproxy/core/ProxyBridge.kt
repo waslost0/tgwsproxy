@@ -159,8 +159,8 @@ class ProxyBridge(
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
         stateJob?.cancel()
-        // One stream carries both lifecycle and 2-second stats; Flutter routes
-        // them by the "type" field.
+        // One stream carries both lifecycle and stats (5s ticker, only when
+        // counters change); Flutter routes them by the "type" field.
         stateJob = scope.launch {
             merge(
                 ProxyStateRepository.state.map { state ->
